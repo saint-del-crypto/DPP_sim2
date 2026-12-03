@@ -11,12 +11,18 @@ import {
   ThreadsPost,
 } from '../types/game';
 
+import emblemImg from '../assets/images/bluebird_mascot_emblem_1796269767480.jpg';
+import legislativeLiveImg from '../assets/images/legislative_yuan_live_1796269768206.jpg';
+import streetBackdropImg from '../assets/images/street_qte_backdrop_1796269770118.jpg';
+import battleArenaImg from '../assets/images/card_battle_arena_1796269768619.jpg';
+import courtChamberImg from '../assets/images/court_chamber_pixel_1796269770848.jpg';
+
 export const GAME_ASSETS = {
-  emblem: '/src/assets/images/bluebird_mascot_emblem_1796269767480.jpg',
-  legislativeLive: '/src/assets/images/legislative_yuan_live_1796269768206.jpg',
-  streetBackdrop: '/src/assets/images/street_qte_backdrop_1796269770118.jpg',
-  battleArena: '/src/assets/images/card_battle_arena_1796269768619.jpg',
-  courtChamber: '/src/assets/images/court_chamber_pixel_1796269770848.jpg',
+  emblem: emblemImg,
+  legislativeLive: legislativeLiveImg,
+  streetBackdrop: streetBackdropImg,
+  battleArena: battleArenaImg,
+  courtChamber: courtChamberImg,
 } as const;
 
 export const LIVESTREAM_TICKERS: string[] = [
