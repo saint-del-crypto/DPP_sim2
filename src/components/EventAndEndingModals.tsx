@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PhoneCall, Trophy, RotateCcw, Play, ArrowRight } from 'lucide-react';
+import { PhoneCall, RotateCcw, Play, ArrowRight } from 'lucide-react';
 import { GAME_ASSETS } from '../data/gameData';
 import {
   EndingInfo,
@@ -12,137 +12,42 @@ import {
 interface TitleScreenProps {
   defaultHandle: string;
   leaderboard: LeaderboardEntry[];
-  onStart: (handle: string) => void;
+  onStart: (handle: string, guided: boolean) => void;
 }
 
 export function TitleScreen({ defaultHandle, leaderboard, onStart }: TitleScreenProps) {
   const [handleInput, setHandleInput] = useState(defaultHandle);
 
   return (
-    <div className="min-h-screen bg-[#0c100e] text-[#f3efe6] flex items-center justify-center p-4 sm:p-8">
-      <div className="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Left: Hero & Start Form */}
-        <div className="lg:col-span-7 temple-panel-gold rounded-lg p-6 sm:p-8 flex flex-col justify-between gap-6">
-          <div className="space-y-5">
-            <div className="flex items-center gap-4">
-              <img
-                src={GAME_ASSETS.emblem}
-                alt="青鳥模擬器像素徽章"
-                referrerPolicy="no-referrer"
-                className="w-16 h-16 rounded-md object-cover border-2 border-[#8c6d2f] bg-[#0b0f0d] shrink-0"
-              />
-              <div>
-                <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#f3efe6] text-balance">
-                  青鳥模擬器
-                </h1>
-                <p className="text-sm text-[#a6b4ac] mt-1">
-                  Bluebird Simulator · 台灣社群策略與街頭養成 Roguelike
-                </p>
-              </div>
-            </div>
-
-            <p className="text-sm sm:text-base leading-relaxed text-[#dce5df]">
-              你扮演剛覺醒的政治系大學生，從 240 追蹤的 Threads 小帳開始：挑選時事議題切入點、
-              在留言區用 10 張戰術卡牌迎戰對線、上青島東路長按舉牌躲避突襲麥克風，並在 10 天內走出屬於你的多重結局。
-            </p>
-
-            <div className="grid grid-cols-2 gap-3 text-xs text-[#b8c6be]">
-              <div className="p-3 rounded bg-[#101713] border border-[#24342c]">
-                <p className="font-bold text-emerald-400 mb-1">3 大時事議題 × 3 欄切角</p>
-                <p>懶人包、對立論點、事實查核自由發揮</p>
-              </div>
-              <div className="p-3 rounded bg-[#101713] border border-[#24342c]">
-                <p className="font-bold text-amber-400 mb-1">10 張社群戰鬥卡牌</p>
-                <p>造謠反制、貼標籤、封鎖、召喚律師、黑熊飛彈</p>
-              </div>
-              <div className="p-3 rounded bg-[#101713] border border-[#24342c]">
-                <p className="font-bold text-emerald-400 mb-1">青島東路街頭 QTE</p>
-                <p>長按舉牌、閃避麥克風、接物資衝媒體採訪</p>
-              </div>
-              <div className="p-3 rounded bg-[#101713] border border-[#24342c]">
-                <p className="font-bold text-amber-400 mb-1">4 種多重人生結局</p>
-                <p>選上議員、百萬 KOL、國會助理或 Burnout 退網</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-3 pt-4 border-t border-[#26362e]">
-            <label className="block text-xs text-[#9eb0a5]" htmlFor="player-handle">
-              設定你的 Threads 帳號 ID
-            </label>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <input
-                id="player-handle"
-                type="text"
-                value={handleInput}
-                onChange={(e) => setHandleInput(e.target.value.slice(0, 24))}
-                className="flex-1 rounded-md bg-[#0e1411] border border-[#31473b] px-3.5 py-2.5 text-sm font-mono-num text-[#f3efe6] focus:outline-none focus:border-emerald-500"
-                placeholder="@polsci_awake_2026"
-              />
-              <button
-                type="button"
-                onClick={() => onStart(handleInput)}
-                className="pixel-btn px-6 py-3 rounded-md bg-emerald-600 hover:bg-emerald-500 border-2 border-emerald-400 text-white font-display font-bold text-base flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Play className="w-4 h-4" />
-                <span>開始模擬</span>
-              </button>
-            </div>
+    <main className="min-h-dvh grid place-items-center p-4">
+      <section className="max-w-xl w-full temple-panel rounded-2xl overflow-hidden">
+        <div className="relative">
+          <img src={GAME_ASSETS.legislativeLive} alt="青島東路夜景" className="w-full h-48 sm:h-64 object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#141c18] to-transparent flex items-end px-6 pb-3 gap-3">
+            <img src={GAME_ASSETS.emblem} alt="" className="size-14 rounded-xl" />
+            <h1 className="font-display text-4xl font-bold">青鳥模擬器</h1>
           </div>
         </div>
-
-        {/* Right: Pixel Legislative Yuan Poster + Local Hall of Fame */}
-        <div className="lg:col-span-5 temple-panel rounded-lg overflow-hidden flex flex-col">
-          <div className="relative aspect-video bg-[#0b100d]">
-            <img
-              src={GAME_ASSETS.legislativeLive}
-              alt="立法院青島東路夜間像素插畫"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#141c18] via-transparent to-transparent" />
-          </div>
-
-          <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 mb-3">
-                <Trophy className="w-4 h-4 text-amber-400" />
-                <h2 className="font-display text-base font-bold text-[#f3efe6]">
-                  脆友名人堂（本機排行榜）
-                </h2>
-              </div>
-              <div className="space-y-2.5">
-                {leaderboard.slice(0, 4).map((entry, idx) => (
-                  <div
-                    key={entry.id}
-                    className="flex items-center justify-between gap-2 text-xs py-2 px-3 rounded bg-[#101613] border border-[#223129]"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-[#f3efe6] truncate">
-                        #{idx + 1} {entry.handle}
-                      </p>
-                      <p className="text-[11px] text-[#9eb0a5] truncate">{entry.endingTitle}</p>
-                    </div>
-                    <div className="text-right font-mono-num shrink-0">
-                      <p className="text-emerald-400 font-bold">
-                        戰力 {entry.reachPower.toLocaleString()}
-                      </p>
-                      <p className="text-[11px] text-[#8fa297]">
-                        {entry.followers.toLocaleString()} 追蹤
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <p className="text-[11px] text-[#8fa297] leading-relaxed">
-              進度將自動儲存於瀏覽器本機，支援單手手機操作與鍵盤戰鬥音效。
-            </p>
+        <div className="px-6 py-5 space-y-4">
+          <h2 className="text-xl font-bold text-emerald-300">10 天，從 240 人到 3,600 人追蹤</h2>
+          <p className="text-[#dce5df] leading-relaxed">經營你的 Threads 小帳。每天選一種方式發文、上街或休息，第 10 天結束時揭曉你的結局。</p>
+          <label className="block text-sm text-[#a6b4ac]">帳號名稱（可直接使用預設值）
+            <input value={handleInput} maxLength={24} onChange={e => setHandleInput(e.target.value)}
+              className="mt-2 block w-full rounded-lg border border-[#354f40] bg-[#0c100e] p-3 text-white" />
+          </label>
+          <button className="primary w-full" onClick={() => onStart(handleInput, true)}>
+            <Play size={18} /> 新手教學 · 試玩 4 步
+          </button>
+          <div className="flex justify-between items-center gap-2 text-sm">
+            <details>
+              <summary>本機排行榜</summary>
+              {leaderboard.map(row => <p key={row.id} className="py-1 break-all">{row.handle} · 戰力 {row.reachPower.toLocaleString()}</p>)}
+            </details>
+            <button className="quiet shrink-0" onClick={() => onStart(handleInput, false)}>直接開始遊戲 →</button>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 

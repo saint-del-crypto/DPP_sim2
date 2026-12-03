@@ -14,6 +14,7 @@ import {
   EndingInfo,
   EquipmentSlot,
   GameStateData,
+  IssueAngle,
   IssueAngleKey,
   LeaderboardEntry,
   RandomEventChoice,
@@ -63,9 +64,7 @@ function createInitialState(): GameStateData {
     },
     posts: INITIAL_POSTS,
     donors: INITIAL_DONORS,
-    attendance: [
-      { day: 1, location: '青島東路', combo: 6, interviewed: false },
-    ],
+    attendance: [{ day: 1, location: '青島東路', combo: 6, interviewed: false }],
     activeEvent: null,
     lastEventOutcome: null,
     activeEnding: null,
@@ -101,7 +100,7 @@ export function computeReachPower(
   purity: number,
   followers: number,
   powerMultiplier: number,
-  hasShihMingBag: boolean
+  hasShihMingBag: boolean,
 ): number {
   let effectivePurity = Math.max(10, purity);
   if (purity > 90 && !hasShihMingBag) {
@@ -117,12 +116,12 @@ export function computeReachPower(
 export function evaluateEnding(
   stats: GameStateData['stats'],
   reachPower: number,
-  forceBurnout = false
+  forceBurnout = false,
 ): EndingInfo | null {
   if (forceBurnout || (stats.stamina <= 0 && stats.money < 55)) {
     return ENDINGS.burnout;
   }
-  if (!stats.endlessMode && stats.day >= 10) {
+  if (!stats.endlessMode && stats.day > 10) {
     if (stats.followers >= 6500 && reachPower >= 28000 && stats.legalRisk < 65) {
       return ENDINGS.councilor;
     }
@@ -157,56 +156,121 @@ const RANDOM_DONOR_NAMES = [
   '台大後門貓奴',
 ];
 
-export function useGameState() {
-  const [state, setState] = useState<GameStateData>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as GameStateData;
-        if (parsed && parsed.stats && parsed.equipped) {
-          soundEngine.enabled = parsed.soundEnabled ?? true;
-          return parsed;
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    return createInitialState();
-  });
+export function postPreview(state: GameStateData, angle: IssueAngle) {
+  const eq = computeEquipmentSummary(state.equipped);
+  const { purity } = state.stats;
+  let multiplier = eq.powerMultiplier;
+  if (purity > 90 && state.equipped.legendary !== 'eq-shihming-bag') multiplier *= 0.78;
+  if (purity < 20) multiplier *= 0.72;
+  return {
+    stamina: Math.max(5, angle.staminaCost - eq.staminaDiscount),
+    followers: Math.round(angle.followersGain * multiplier),
+    risk:
+      angle.legalRiskDelta > 0
+        ? Math.max(1, angle.legalRiskDelta - eq.legalRiskReduction)
+        : angle.legalRiskDelta,
+    purity: angle.purityDelta + (angle.purityDelta > 0 ? eq.purityBonus : 0),
+  };
+}
 
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem(LEADERBOARD_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as LeaderboardEntry[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+function loadGame(): GameStateData {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved) as GameStateData;
+      if (parsed && parsed.stats && parsed.equipped) {
+        soundEngine.enabled = parsed.soundEnabled ?? true;
+        return parsed;
       }
-    } catch {
-      // Ignore
     }
-    return SEED_LEADERBOARD;
-  });
+  } catch {
+    // Ignore storage errors
+  }
+  return createInitialState();
+}
+
+function loadLeaderboard(): LeaderboardEntry[] {
+  try {
+    const saved = localStorage.getItem(LEADERBOARD_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved) as LeaderboardEntry[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Ignore
+  }
+  return SEED_LEADERBOARD;
+}
+
+// Resolve every action and its leaderboard entry in one update, including rest
+// and event choices. A pending court case takes precedence over the final score.
+export function useGameState(practice = false) {
+  const [{ state, leaderboard }, setSession] = useState(() => ({
+    state: practice ? createInitialState() : loadGame(),
+    leaderboard: practice ? [] : loadLeaderboard(),
+  }));
+
+  const setState = useCallback((update: GameStateData | ((prev: GameStateData) => GameStateData)) => {
+    setSession((session) => {
+      const prev = session.state;
+      const next = typeof update === 'function' ? update(prev) : update;
+      const { stats, equipped } = next;
+      if (stats === prev.stats || next.screen !== 'PLAYING' || stats.legalRisk >= 100) {
+        return { ...session, state: next };
+      }
+      const power = computeReachPower(
+        stats.purity,
+        stats.followers,
+        computeEquipmentSummary(equipped).powerMultiplier,
+        equipped.legendary === 'eq-shihming-bag',
+      );
+      const lostCase = prev.stats.legalRisk >= 100 && stats.courtWins === prev.stats.courtWins;
+      const ending = evaluateEnding(stats, power, lostCase && stats.purity <= 10);
+      if (!ending) return { ...session, state: next };
+
+      const day = stats.endlessMode ? stats.day : Math.min(stats.day, 10);
+      const entry = {
+        id: 'lb-' + Date.now(),
+        handle: next.playerHandle,
+        endingTitle: ending.title,
+        followers: stats.followers,
+        reachPower: power,
+        day,
+      };
+      return {
+        state: {
+          ...next,
+          screen: 'ENDING' as const,
+          activeEnding: ending,
+          stats: { ...stats, day },
+          activeEvent: null,
+        },
+        leaderboard: [...session.leaderboard, entry]
+          .sort((a, b) => b.reachPower - a.reachPower)
+          .slice(0, 6),
+      };
+    });
+  }, []);
 
   useEffect(() => {
+    if (practice) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore quota errors
     }
-  }, [state]);
+  }, [state, practice]);
 
   useEffect(() => {
+    if (practice) return;
     try {
       localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(leaderboard));
     } catch {
       // Ignore
     }
-  }, [leaderboard]);
+  }, [leaderboard, practice]);
 
-  const equipSummary = useMemo(
-    () => computeEquipmentSummary(state.equipped),
-    [state.equipped]
-  );
+  const equipSummary = useMemo(() => computeEquipmentSummary(state.equipped), [state.equipped]);
 
   const hasShihMingBag = state.equipped.legendary === 'eq-shihming-bag';
 
@@ -216,35 +280,16 @@ export function useGameState() {
         state.stats.purity,
         state.stats.followers,
         equipSummary.powerMultiplier,
-        hasShihMingBag
+        hasShihMingBag,
       ),
-    [state.stats.purity, state.stats.followers, equipSummary.powerMultiplier, hasShihMingBag]
+    [state.stats.purity, state.stats.followers, equipSummary.powerMultiplier, hasShihMingBag],
   );
 
-  const recordLeaderboard = useCallback((handle: string, ending: EndingInfo, followers: number, power: number, day: number) => {
-    setLeaderboard((prev) => {
-      const next: LeaderboardEntry[] = [
-        ...prev,
-        {
-          id: `lb-${Date.now()}`,
-          handle,
-          endingTitle: ending.title,
-          followers,
-          reachPower: power,
-          day,
-        },
-      ]
-        .sort((a, b) => b.reachPower - a.reachPower)
-        .slice(0, 6);
-      return next;
-    });
-  }, []);
-
-  const startGame = useCallback((customHandle?: string) => {
+  const startGame = useCallback((customHandle?: string, guided = false) => {
     soundEngine.playPostPublish();
     setState((prev) => ({
       ...prev,
-      screen: 'PLAYING',
+      screen: guided ? 'TITLE' : 'PLAYING',
       playerHandle: customHandle?.trim()
         ? customHandle.trim().startsWith('@')
           ? customHandle.trim()
@@ -256,10 +301,10 @@ export function useGameState() {
   const resetGame = useCallback(() => {
     soundEngine.playKeyClick();
     const fresh = createInitialState();
-    fresh.screen = 'PLAYING';
+    fresh.playerHandle = state.playerHandle;
     fresh.soundEnabled = state.soundEnabled;
     setState(fresh);
-  }, [state.soundEnabled]);
+  }, [state.soundEnabled, state.playerHandle]);
 
   const toggleSound = useCallback(() => {
     setState((prev) => {
@@ -283,62 +328,34 @@ export function useGameState() {
   }, []);
 
   const publishThreadsPost = useCallback(
-    (
-      issueId: string,
-      angleKey: IssueAngleKey,
-      customContent: string
-    ): { triggeredBattle: boolean; triggeredCourt: boolean; triggeredEvent: boolean } => {
+    (issueId: string, angleKey: IssueAngleKey, customContent: string) => {
       const issue = CIVIC_ISSUES.find((i) => i.id === issueId) || CIVIC_ISSUES[0];
       const angle = issue.angles[angleKey];
-      const staminaCost = Math.max(5, angle.staminaCost - equipSummary.staminaDiscount);
-
-      let triggeredBattle = false;
-      let triggeredCourt = false;
-      let triggeredEvent = false;
-
       setState((prev) => {
-        if (prev.stats.stamina < staminaCost) {
-          return prev;
-        }
-
+        const preview = postPreview(prev, angle);
+        if (prev.stats.stamina < preview.stamina) return prev;
         const eq = computeEquipmentSummary(prev.equipped);
-        const purityShift = angle.purityDelta + (angle.purityDelta > 0 ? eq.purityBonus : 0);
-        const nextPurity = clamp(prev.stats.purity + purityShift, 0, 100);
-
-        // Echo chamber & low purity modifier on follower growth
-        let reachMod = eq.powerMultiplier;
-        if (prev.stats.purity > 90 && prev.equipped.legendary !== 'eq-shihming-bag') {
-          reachMod *= 0.78;
-        } else if (prev.stats.purity < 20) {
-          reachMod *= 0.72;
-        }
-
+        const nextPurity = clamp(prev.stats.purity + preview.purity, 0, 100);
         const gainedFollowers = Math.round(
-          angle.followersGain * reachMod * (0.9 + Math.random() * 0.28)
+          preview.followers * (practice ? 1 : 0.9 + Math.random() * 0.28),
         );
         const gainedDonation = Math.round(
-          angle.donationGain * (0.85 + Math.random() * 0.35)
+          angle.donationGain * (practice ? 1 : 0.85 + Math.random() * 0.35),
         );
-        const rawRiskDelta =
-          angle.legalRiskDelta > 0
-            ? Math.max(1, angle.legalRiskDelta - eq.legalRiskReduction)
-            : angle.legalRiskDelta;
-        const nextLegalRisk = clamp(prev.stats.legalRisk + rawRiskDelta, 0, 100);
+        const nextLegalRisk = clamp(prev.stats.legalRisk + preview.risk, 0, 100);
         const nextFollowers = prev.stats.followers + gainedFollowers;
         const nextMoney = prev.stats.money + gainedDonation;
-        const nextStamina = clamp(prev.stats.stamina - staminaCost, 0, 100);
+        const nextStamina = clamp(prev.stats.stamina - preview.stamina, 0, 100);
         const nextDay = prev.stats.day + 1;
 
         const computedReach = computeReachPower(
           nextPurity,
           nextFollowers,
           eq.powerMultiplier,
-          prev.equipped.legendary === 'eq-shihming-bag'
+          prev.equipped.legendary === 'eq-shihming-bag',
         );
 
         const battleRoll = Math.random() < angle.battleChance;
-        triggeredBattle = battleRoll;
-        triggeredCourt = nextLegalRisk >= 100;
 
         const comments: ThreadsComment[] = [
           {
@@ -382,27 +399,17 @@ export function useGameState() {
           message: `贊助〈${issue.tag}〉貼文，加油！`,
         };
 
-        // Mark issue done and promote next todo issue to hot
+        // Rotate to the next topic after each post.
         const nextStatuses: Record<string, TrelloStatus> = {
           ...prev.issueStatuses,
           [issueId]: 'done',
         };
-        const remainingTodo = CIVIC_ISSUES.find((i) => nextStatuses[i.id] === 'todo');
-        if (remainingTodo) {
-          nextStatuses[remainingTodo.id] = 'hot';
-        } else {
-          // Cycle issues fresh so the player can keep tackling new waves
-          CIVIC_ISSUES.forEach((ci) => {
-            nextStatuses[ci.id] = ci.id === issueId ? 'done' : 'hot';
-          });
-        }
-
-        // Random life event trigger (38% chance if not immediately going to court/battle)
-        let activeEvent = prev.activeEvent;
-        if (!triggeredCourt && !triggeredBattle && Math.random() < 0.42) {
-          activeEvent = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
-          triggeredEvent = true;
-        }
+        const nextIssue = CIVIC_ISSUES[(CIVIC_ISSUES.indexOf(issue) + 1) % CIVIC_ISSUES.length];
+        nextStatuses[nextIssue.id] = 'hot';
+        const activeEvent =
+          !practice && nextLegalRisk < 100 && nextDay > 2 && !battleRoll && Math.random() < 0.25
+            ? RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)]
+            : null;
 
         const nextStats = {
           ...prev.stats,
@@ -415,28 +422,21 @@ export function useGameState() {
           postsCount: prev.stats.postsCount + 1,
         };
 
-        const ending = !triggeredCourt ? evaluateEnding(nextStats, computedReach) : null;
-        if (ending) {
-          recordLeaderboard(prev.playerHandle, ending, nextFollowers, computedReach, nextDay);
-        }
-
         return {
           ...prev,
-          screen: ending ? 'ENDING' : prev.screen,
-          activeEnding: ending ?? prev.activeEnding,
           stats: nextStats,
+          selectedIssueId: nextIssue.id,
           issueStatuses: nextStatuses,
           posts: [newPost, ...prev.posts].slice(0, 20),
           donors: [newDonor, ...prev.donors].slice(0, 8),
           activeEvent,
-          lastEventOutcome: null,
+          lastEventOutcome: `已發佈${angle.label} · 追蹤 +${gainedFollowers} · 體力 −${preview.stamina} · 抖內 +$${gainedDonation} · 風險 ${prev.stats.legalRisk}% → ${nextLegalRisk}%`,
         };
       });
 
       soundEngine.playPostPublish();
-      return { triggeredBattle, triggeredCourt, triggeredEvent };
     },
-    [equipSummary.staminaDiscount, recordLeaderboard]
+    [practice, setState],
   );
 
   const resolveRandomEvent = useCallback((choice: RandomEventChoice) => {
@@ -454,13 +454,9 @@ export function useGameState() {
         ...prev,
         stats: nextStats,
         activeEvent: null,
-        lastEventOutcome: choice.outcomeText,
+        lastEventOutcome: [prev.lastEventOutcome, choice.outcomeText].filter(Boolean).join('。'),
       };
     });
-  }, []);
-
-  const dismissEventOutcome = useCallback(() => {
-    setState((prev) => ({ ...prev, lastEventOutcome: null }));
   }, []);
 
   const applyBattleResult = useCallback(
@@ -473,7 +469,6 @@ export function useGameState() {
       staminaCost: number;
     }) => {
       setState((prev) => {
-        const eq = computeEquipmentSummary(prev.equipped);
         const nextStats = {
           ...prev.stats,
           followers: Math.max(50, prev.stats.followers + result.followersDelta),
@@ -483,40 +478,26 @@ export function useGameState() {
           stamina: clamp(prev.stats.stamina - result.staminaCost, 0, 100),
           battlesWon: prev.stats.battlesWon + (result.won ? 1 : 0),
         };
-        const power = computeReachPower(
-          nextStats.purity,
-          nextStats.followers,
-          eq.powerMultiplier,
-          prev.equipped.legendary === 'eq-shihming-bag'
-        );
-        const ending = evaluateEnding(nextStats, power);
-        if (ending) {
-          recordLeaderboard(prev.playerHandle, ending, nextStats.followers, power, nextStats.day);
-        }
         return {
           ...prev,
-          screen: ending ? 'ENDING' : prev.screen,
-          activeEnding: ending ?? prev.activeEnding,
           stats: nextStats,
+          lastEventOutcome: result.won
+            ? `論戰勝利！追蹤 +${result.followersDelta}`
+            : '論戰落敗，先留意體力。',
         };
       });
     },
-    [recordLeaderboard]
+    [setState],
   );
 
   const applyStreetResult = useCallback(
-    (result: {
-      score: number;
-      maxCombo: number;
-      suppliesCaught: number;
-      interviewed: boolean;
-    }) => {
+    (result: { score: number; maxCombo: number; suppliesCaught: number; interviewed: boolean }) => {
       setState((prev) => {
         const eq = computeEquipmentSummary(prev.equipped);
         const staminaCost = Math.max(8, 18 - eq.staminaDiscount - result.suppliesCaught * 2);
         const bonusMult = 1 + eq.qteBonus / 100;
         const followersGain = Math.round(
-          (result.score * 4 + result.maxCombo * 22 + (result.interviewed ? 650 : 0)) * bonusMult
+          (result.score * 4 + result.maxCombo * 22 + (result.interviewed ? 650 : 0)) * bonusMult,
         );
         const moneyGain = Math.round(result.score * 2.5 + (result.interviewed ? 420 : 120));
         const purityGain = Math.min(10, Math.floor(result.maxCombo / 2) + 2);
@@ -540,27 +521,15 @@ export function useGameState() {
           interviewed: result.interviewed,
         };
 
-        const power = computeReachPower(
-          nextStats.purity,
-          nextStats.followers,
-          eq.powerMultiplier,
-          prev.equipped.legendary === 'eq-shihming-bag'
-        );
-        const ending = evaluateEnding(nextStats, power);
-        if (ending) {
-          recordLeaderboard(prev.playerHandle, ending, nextStats.followers, power, nextStats.day);
-        }
-
         return {
           ...prev,
-          screen: ending ? 'ENDING' : prev.screen,
-          activeEnding: ending ?? prev.activeEnding,
           stats: nextStats,
+          lastEventOutcome: `街頭出勤完成 · 追蹤 +${followersGain} · 體力 −${staminaCost} · 收入 +$${moneyGain}`,
           attendance: [newRecord, ...prev.attendance].slice(0, 12),
         };
       });
     },
-    [recordLeaderboard]
+    [setState],
   );
 
   const applyCourtResult = useCallback(
@@ -568,33 +537,20 @@ export function useGameState() {
       setState((prev) => {
         const nextStats = {
           ...prev.stats,
-          legalRisk: won ? clamp(prev.stats.legalRisk - 55, 0, 100) : clamp(prev.stats.legalRisk - 25, 0, 100),
+          legalRisk: Math.max(0, (practice ? 100 : prev.stats.legalRisk) - (won ? 55 : 25)),
           money: won ? prev.stats.money + 200 : Math.max(0, prev.stats.money - 450),
           followers: won ? prev.stats.followers + 450 : Math.max(50, prev.stats.followers - 180),
           purity: clamp(prev.stats.purity + (won ? 6 : -8), 0, 100),
           courtWins: prev.stats.courtWins + (won ? 1 : 0),
         };
-        const burnout = !won && nextStats.purity <= 10;
-        const eq = computeEquipmentSummary(prev.equipped);
-        const power = computeReachPower(
-          nextStats.purity,
-          nextStats.followers,
-          eq.powerMultiplier,
-          prev.equipped.legendary === 'eq-shihming-bag'
-        );
-        const ending = evaluateEnding(nextStats, power, burnout);
-        if (ending) {
-          recordLeaderboard(prev.playerHandle, ending, nextStats.followers, power, nextStats.day);
-        }
         return {
           ...prev,
-          screen: ending ? 'ENDING' : prev.screen,
-          activeEnding: ending ?? prev.activeEnding,
           stats: nextStats,
+          lastEventOutcome: won ? '答辯成功，風險下降 55%。' : '已和解，風險下降 25%。',
         };
       });
     },
-    [recordLeaderboard]
+    [practice, setState],
   );
 
   const buyOrEquipItem = useCallback((itemId: string) => {
@@ -608,6 +564,7 @@ export function useGameState() {
         const isEquipped = prev.equipped[item.slot] === item.id;
         return {
           ...prev,
+          lastEventOutcome: isEquipped ? `已卸下${item.name}` : `已裝備${item.name}`,
           equipped: {
             ...prev.equipped,
             [item.slot]: isEquipped ? null : item.id,
@@ -622,6 +579,7 @@ export function useGameState() {
           ...prev.stats,
           money: prev.stats.money - item.price,
         },
+        lastEventOutcome: `已購買並裝備${item.name} · 花費 NT$${item.price}`,
         ownedEquipmentIds: [...prev.ownedEquipmentIds, item.id],
         equipped: {
           ...prev.equipped,
@@ -640,6 +598,7 @@ export function useGameState() {
       soundEngine.playStreetSupplyCatch();
       return {
         ...prev,
+        lastEventOutcome: `已使用${item.name} · 花費 NT$${item.price}`,
         stats: {
           ...prev.stats,
           money: prev.stats.money - item.price,
@@ -655,6 +614,7 @@ export function useGameState() {
     soundEngine.playShield();
     setState((prev) => ({
       ...prev,
+      lastEventOutcome: `休息一天 · 體力 +${Math.min(35, 100 - prev.stats.stamina)} · 風險 −${Math.min(5, prev.stats.legalRisk)}%`,
       stats: {
         ...prev.stats,
         day: prev.stats.day + 1,
@@ -670,8 +630,11 @@ export function useGameState() {
       ...prev,
       screen: 'PLAYING',
       activeEnding: null,
+      activeEvent: null,
+      lastEventOutcome: null,
       stats: {
         ...prev.stats,
+        day: prev.stats.day + 1,
         stamina: Math.max(40, prev.stats.stamina),
         endlessMode: true,
       },
@@ -689,7 +652,6 @@ export function useGameState() {
     selectIssue,
     publishThreadsPost,
     resolveRandomEvent,
-    dismissEventOutcome,
     applyBattleResult,
     applyStreetResult,
     applyCourtResult,
