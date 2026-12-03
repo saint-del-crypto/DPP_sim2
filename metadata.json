@@ -1,0 +1,6 @@
+{
+  "name": "青鳥模擬器 - Bluebird Simulator",
+  "description": "從 Threads 小帳覺醒到立法院外的公民運動領袖——結合時事議題策略、回合制社群卡牌戰鬥、街頭舉牌 QTE 與法院答辯的台灣像素風模擬遊戲。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "LXGW WenKai TC", "Noto Sans TC", serif;
+  --font-sans: "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-canvas: #0c100e;
+  --bg-surface: #141c18;
+  --bg-elevated: #1b2620;
+  --border-temple: #2a3b32;
+  --border-gold: #8c6d2f;
+  --text-ivory: #f3efe6;
+  --text-mist: #a6b4ac;
+  --accent-jade: #16a34a;
+  --accent-jade-bright: #22c55e;
+  --accent-vermilion: #dc2626;
+  --accent-gold: #eab308;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-ivory);
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp 2.5D pixel-art & temple lacquer frame styling */
+.temple-panel {
+  background-color: var(--bg-surface);
+  border: 2px solid var(--border-temple);
+  box-shadow: 0 4px 0 0 #070a08;
+}
+
+.temple-panel-gold {
+  background-color: var(--bg-surface);
+  border: 2px solid var(--border-gold);
+  box-shadow: 0 4px 0 0 #070a08;
+}
+
+.pixel-btn {
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease,
+    border-color 140ms ease;
+  box-shadow: 0 3px 0 0 #060907;
+}
+
+.pixel-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 #060907;
+}
+
+.pixel-art {
+  image-rendering: pixelated;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0c100e;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2a3b32;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3d5648;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
